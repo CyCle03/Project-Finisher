@@ -1,17 +1,22 @@
 """Human-readable terminal output."""
 
-from project_finisher.core import CATEGORY_WEIGHTS, ScanResult, Severity
+from project_finisher.core import CATEGORY_WEIGHTS, Finding, ScanResult, Severity
 
 SYMBOLS = {Severity.INFO: "i", Severity.WARNING: "!", Severity.ERROR: "x", Severity.CRITICAL: "!!"}
 
 
-def render(result: ScanResult) -> str:
+def render(
+    result: ScanResult,
+    findings: tuple[Finding, ...] | None = None,
+    categories: tuple[str, ...] | None = None,
+) -> str:
+    displayed = result.findings if findings is None else findings
     lines = ["Project Finisher", "", f"Project: {result.project_type}", f"Path: {result.root}"]
-    for category in CATEGORY_WEIGHTS:
+    for category in categories or tuple(CATEGORY_WEIGHTS):
         lines.extend(["", category.title()])
-        matches = [item for item in result.findings if item.category == category]
+        matches = [item for item in displayed if item.category == category]
         if not matches:
-            lines.append("✓ No issues detected")
+            lines.append("✓ No displayed issues")
         for finding in matches:
             location = (
                 f" ({finding.file}:{finding.line})"
@@ -31,8 +36,9 @@ def render(result: ScanResult) -> str:
         [
             f"{'Total':16} {result.score:>2}/100",
             "",
-            f"{len(result.findings)} issues detected",
-            f"{sum(item.fixable for item in result.findings)} automatic fixes available",
+            f"{len(result.findings)} total issues detected",
+            f"{len(displayed)} issues displayed",
+            f"{sum(item.fixable for item in displayed)} displayed fixes available",
         ]
     )
     return "\n".join(lines)

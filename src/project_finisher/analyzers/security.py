@@ -3,27 +3,24 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
+from project_finisher.context import ProjectContext
 from project_finisher.core import Finding, Severity
 
 ASSIGNMENT = re.compile(
-    r"(?i)\b(api[_-]?key|password|secret|token)\b\s*[:=]\s*['\"]([^'\"]{8,})['\"]"
+    r"(?i)[\"']?\b(api[_-]?key|password|secret|token)\b[\"']?\s*[:=]\s*"
+    r"[\"']?([^\s,;\"']{8,})"
 )
 PRIVATE_KEY = re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")
-SKIP_PARTS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache"}
+KNOWN_TOKEN = re.compile(r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{20,})\b")
 
 
 class SecurityAnalyzer:
     category = "security"
 
-    def analyze(self, root: Path) -> list[Finding]:
+    def analyze(self, context: ProjectContext) -> list[Finding]:
         findings: list[Finding] = []
-        for path in root.rglob("*"):
-            if not path.is_file() or any(
-                part in SKIP_PARTS for part in path.relative_to(root).parts
-            ):
-                continue
+        for path in context.files:
             try:
                 if path.stat().st_size > 1_000_000:
                     continue
@@ -31,16 +28,28 @@ class SecurityAnalyzer:
             except OSError:
                 continue
             for number, line in enumerate(lines, 1):
-                if ASSIGNMENT.search(line) or PRIVATE_KEY.search(line):
+                private_key = PRIVATE_KEY.search(line)
+                known_token = KNOWN_TOKEN.search(line)
+                assignment = ASSIGNMENT.search(line)
+                if private_key or known_token or assignment:
+                    severity = Severity.CRITICAL if private_key or known_token else Severity.WARNING
+                    code = "SEC002" if private_key else "SEC003" if known_token else "SEC001"
+                    message = (
+                        "Private key material detected (value redacted)"
+                        if private_key
+                        else "Known credential pattern detected (value redacted)"
+                        if known_token
+                        else "Possible hard-coded credential (value redacted)"
+                    )
                     findings.append(
                         Finding(
                             self.category,
-                            Severity.CRITICAL,
-                            "SEC001",
-                            "Possible hard-coded credential (value redacted)",
+                            severity,
+                            code,
+                            message,
                             "Remove the value from source, rotate it if real, and load it "
                             "from a protected environment variable.",
-                            str(path.relative_to(root)),
+                            context.relative(path),
                             number,
                         )
                     )

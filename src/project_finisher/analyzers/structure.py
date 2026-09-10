@@ -1,19 +1,18 @@
 """Repository structure and documentation checks."""
 
-from pathlib import Path
-
+from project_finisher.context import ProjectContext
 from project_finisher.core import Finding, Severity
 
 
 class StructureAnalyzer:
     category = "structure"
 
-    def analyze(self, root: Path) -> list[Finding]:
+    def analyze(self, context: ProjectContext) -> list[Finding]:
         findings: list[Finding] = []
         readmes = [
-            root / name
+            context.root / name
             for name in ("README.md", "README.rst", "README.txt")
-            if (root / name).exists()
+            if context.named(name) is not None
         ]
         if not readmes:
             findings.append(
@@ -36,7 +35,7 @@ class StructureAnalyzer:
                     readmes[0].name,
                 )
             )
-        if not any((root / name).exists() for name in ("LICENSE", "LICENSE.md", "COPYING")):
+        if not any(context.named(name) for name in ("LICENSE", "LICENSE.md", "COPYING")):
             findings.append(
                 Finding(
                     self.category,
@@ -46,7 +45,7 @@ class StructureAnalyzer:
                     "Choose a license and add its full text at the repository root.",
                 )
             )
-        if not (root / ".gitignore").exists():
+        if context.named(".gitignore") is None:
             findings.append(
                 Finding(
                     self.category,

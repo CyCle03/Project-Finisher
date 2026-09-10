@@ -3,75 +3,131 @@
 from __future__ import annotations
 
 import ast
-from pathlib import Path
+import sys
+from collections.abc import Iterable
 from typing import Any
+
+from packaging.requirements import InvalidRequirement, Requirement
 
 try:
     import tomllib
 except ImportError:  # pragma: no cover - exercised by the Python 3.10 CI job
     import tomli as tomllib  # type: ignore[import-not-found,no-redef]
 
-import sys
-
+from project_finisher.context import ProjectContext
 from project_finisher.core import Finding, Severity
 
 FILES = ("requirements.txt", "pyproject.toml", "poetry.lock", "uv.lock", "Pipfile")
+IMPORT_DISTRIBUTION_ALIASES = {
+    "bs4": "beautifulsoup4",
+    "cv2": "opencv-python",
+    "pil": "pillow",
+    "sklearn": "scikit-learn",
+    "yaml": "pyyaml",
+}
 
 
 def _normalized(name: str) -> str:
-    return name.lower().replace("_", "-")
+    return name.lower().replace("_", "-").replace(".", "-")
 
 
-def _project_dependencies(data: dict[str, Any]) -> list[str]:
-    project = data.get("project", {})
-    values = list(project.get("dependencies", []))
-    for group in project.get("optional-dependencies", {}).values():
-        values.extend(group)
-    return [value for value in values if isinstance(value, str)]
+def _requirement_name(value: str) -> str | None:
+    try:
+        return _normalized(Requirement(value).name)
+    except InvalidRequirement:
+        return None
 
 
-def _declared(root: Path) -> set[str]:
+def _string_values(value: object) -> Iterable[str]:
+    if isinstance(value, list):
+        return (item for item in value if isinstance(item, str))
+    return ()
+
+
+def _parse_toml(context: ProjectContext, name: str) -> tuple[dict[str, Any], Finding | None]:
+    path = context.named(name)
+    if path is None:
+        return {}, None
+    try:
+        return tomllib.loads(path.read_text()), None
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        return (
+            {},
+            Finding(
+                "dependencies",
+                Severity.ERROR,
+                "DEP003",
+                f"Cannot parse dependency file: {name}",
+                f"Fix the TOML syntax and scan again ({exc}).",
+                name,
+            ),
+        )
+
+
+def _declared(context: ProjectContext) -> tuple[set[str], list[Finding]]:
     names: set[str] = set()
-    requirements = root / "requirements.txt"
-    if requirements.exists():
-        for line in requirements.read_text(errors="ignore").splitlines():
+    findings: list[Finding] = []
+    requirements = context.named("requirements.txt")
+    if requirements:
+        for number, line in enumerate(requirements.read_text(errors="ignore").splitlines(), 1):
             value = line.split("#", 1)[0].strip()
-            if value and not value.startswith(("-", "http", "git+")):
-                names.add(
-                    _normalized(
-                        value.split(";", 1)[0]
-                        .split("[", 1)[0]
-                        .split("=", 1)[0]
-                        .split(">", 1)[0]
-                        .split("<", 1)[0]
-                        .strip()
+            if not value or value.startswith(("-", "http", "git+")):
+                continue
+            parsed = _requirement_name(value)
+            if parsed:
+                names.add(parsed)
+            else:
+                findings.append(
+                    Finding(
+                        "dependencies",
+                        Severity.WARNING,
+                        "DEP004",
+                        "A requirement could not be interpreted",
+                        "Rewrite it as a valid PEP 508 requirement.",
+                        "requirements.txt",
+                        number,
                     )
                 )
-    pyproject = root / "pyproject.toml"
-    if pyproject.exists():
-        try:
-            data = tomllib.loads(pyproject.read_text())
-            for value in _project_dependencies(data):
-                names.add(
-                    _normalized(
-                        value.split(";", 1)[0]
-                        .split("[", 1)[0]
-                        .split("=", 1)[0]
-                        .split(">", 1)[0]
-                        .split("<", 1)[0]
-                        .strip()
-                    )
-                )
-        except (tomllib.TOMLDecodeError, OSError):
-            pass
-    return names
+
+    pyproject, error = _parse_toml(context, "pyproject.toml")
+    if error:
+        findings.append(error)
+    project = pyproject.get("project", {})
+    dependency_values = list(_string_values(project.get("dependencies", [])))
+    for group in project.get("optional-dependencies", {}).values():
+        dependency_values.extend(_string_values(group))
+    poetry_dependencies = pyproject.get("tool", {}).get("poetry", {}).get("dependencies", {})
+    if isinstance(poetry_dependencies, dict):
+        names.update(_normalized(name) for name in poetry_dependencies if name != "python")
+    names.update(filter(None, (_requirement_name(value) for value in dependency_values)))
+
+    pipfile, error = _parse_toml(context, "Pipfile")
+    if error:
+        findings.append(error)
+    for section in ("packages", "dev-packages"):
+        values = pipfile.get(section, {})
+        if isinstance(values, dict):
+            names.update(_normalized(name) for name in values)
+
+    for lock_name in ("poetry.lock", "uv.lock"):
+        lock_data, error = _parse_toml(context, lock_name)
+        if error:
+            findings.append(error)
+        packages = lock_data.get("package", [])
+        if isinstance(packages, list):
+            names.update(
+                _normalized(package["name"])
+                for package in packages
+                if isinstance(package, dict) and isinstance(package.get("name"), str)
+            )
+    return names, findings
 
 
 class DependencyAnalyzer:
     category = "dependencies"
 
-    def analyze(self, root: Path) -> list[Finding]:
-        manifests = [name for name in FILES if (root / name).exists()]
+    def analyze(self, context: ProjectContext) -> list[Finding]:
+        manifests = [name for name in FILES if context.named(name)]
         if not manifests:
             return [
                 Finding(
@@ -82,45 +138,53 @@ class DependencyAnalyzer:
                     "Add `pyproject.toml` or another supported dependency manifest.",
                 )
             ]
-        declared = _declared(root)
+        declared, findings = _declared(context)
         imports: dict[str, tuple[str, int]] = {}
         local = {
             path.name
-            for base in (root, root / "src")
-            if base.exists()
+            for base in (context.root, context.root / "src")
+            if base.is_dir()
             for path in base.iterdir()
             if path.is_dir()
         }
-        for path in root.rglob("*.py"):
-            if any(
-                part.startswith(".") or part in {"venv", "__pycache__"}
-                for part in path.relative_to(root).parts
-            ):
-                continue
+        for path in context.with_suffix(".py"):
             try:
                 tree = ast.parse(path.read_text(errors="ignore"))
-            except SyntaxError:
+            except SyntaxError as exc:
+                findings.append(
+                    Finding(
+                        self.category,
+                        Severity.ERROR,
+                        "DEP005",
+                        "Python file contains invalid syntax",
+                        "Fix the syntax error before dependency analysis.",
+                        context.relative(path),
+                        exc.lineno,
+                    )
+                )
                 continue
             for node in ast.walk(tree):
+                imported_names: list[str] = []
                 if isinstance(node, ast.Import):
-                    imported_name = node.names[0].name
-                elif isinstance(node, ast.ImportFrom):
-                    if node.module is None:
-                        continue
-                    imported_name = node.module
+                    imported_names = [alias.name for alias in node.names]
+                    line_number = node.lineno
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    imported_names = [node.module]
+                    line_number = node.lineno
                 else:
                     continue
-                imports.setdefault(
-                    imported_name.split(".")[0],
-                    (str(path.relative_to(root)), node.lineno),
-                )
+                for imported_name in imported_names:
+                    imports.setdefault(
+                        imported_name.split(".")[0],
+                        (context.relative(path), line_number),
+                    )
         stdlib: set[str] = getattr(sys, "stdlib_module_names", set())
-        missing = sorted(
-            name
-            for name in imports
-            if name not in stdlib and name not in local and _normalized(name) not in declared
-        )
-        return [
+        missing = []
+        for name in imports:
+            distribution = IMPORT_DISTRIBUTION_ALIASES.get(_normalized(name), _normalized(name))
+            if name not in stdlib and name not in local and distribution not in declared:
+                missing.append(name)
+        findings.extend(
             Finding(
                 self.category,
                 Severity.WARNING,
@@ -131,5 +195,6 @@ class DependencyAnalyzer:
                 imports[name][0],
                 imports[name][1],
             )
-            for name in missing
-        ]
+            for name in sorted(missing)
+        )
+        return findings

@@ -1,5 +1,10 @@
+import os
+import subprocess
 from pathlib import Path
 
+import pytest
+
+from project_finisher.cli import _filtered
 from project_finisher.core import Severity, scan
 
 
@@ -65,3 +70,79 @@ def test_empty_directory_and_non_python_directory(tmp_path: Path) -> None:
     assert any(f.code == "ENV001" for f in empty.findings)
     write(tmp_path, "index.js", "console.log('hello')\n")
     assert scan(tmp_path).project_type == "Unknown"
+
+
+def test_symlink_target_outside_project_is_not_scanned(tmp_path: Path) -> None:
+    healthy_project(tmp_path)
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.py"
+    outside.write_text(f'{"API"}_KEY = "outside-secret-value"\n')
+    try:
+        os.symlink(outside, tmp_path / "linked.py")
+    except OSError:
+        pytest.skip("symbolic links are unavailable")
+    assert not any(f.code.startswith("SEC") for f in scan(tmp_path).findings)
+
+
+def test_multiple_imports_and_distribution_aliases(tmp_path: Path) -> None:
+    healthy_project(tmp_path)
+    write(
+        tmp_path,
+        "pyproject.toml",
+        '[project]\nname="sample"\nversion="0.1.0"\ndependencies=["PyYAML"]\n',
+    )
+    write(tmp_path, "app.py", "import yaml, requests\n")
+    missing = [f.message for f in scan(tmp_path).findings if f.code == "DEP002"]
+    assert not any("yaml" in message for message in missing)
+    assert any("requests" in message for message in missing)
+
+
+@pytest.mark.parametrize(
+    ("manifest", "content"),
+    [
+        ("Pipfile", '[packages]\nrequests="*"\n'),
+        ("poetry.lock", '[[package]]\nname="requests"\nversion="2.0"\n'),
+        ("uv.lock", '[[package]]\nname="requests"\nversion="2.0"\n'),
+    ],
+)
+def test_supported_manifests_are_parsed(tmp_path: Path, manifest: str, content: str) -> None:
+    healthy_project(tmp_path)
+    (tmp_path / "pyproject.toml").unlink()
+    write(tmp_path, manifest, content)
+    write(tmp_path, "app.py", "import requests\n")
+    assert not any(f.code == "DEP002" for f in scan(tmp_path).findings)
+
+
+def test_invalid_toml_and_python_syntax_are_reported(tmp_path: Path) -> None:
+    healthy_project(tmp_path)
+    write(tmp_path, "pyproject.toml", "[project\n")
+    write(tmp_path, "broken.py", "if:\n")
+    codes = {finding.code for finding in scan(tmp_path).findings}
+    assert {"DEP003", "DEP005"} <= codes
+
+
+def test_filter_keeps_overall_score_and_reports_displayed_count(tmp_path: Path) -> None:
+    healthy_project(tmp_path)
+    write(tmp_path, "app.py", "import requests\n")
+    result = scan(tmp_path)
+    displayed = _filtered(result, "security", None)
+    data = result.to_dict(displayed)
+    assert data["summary"]["finding_count"] == 1  # type: ignore[index]
+    assert data["summary"]["displayed_finding_count"] == 0  # type: ignore[index]
+    assert data["summary"]["score"] == 97  # type: ignore[index]
+
+
+def test_git_file_and_tracked_sensitive_file(tmp_path: Path) -> None:
+    healthy_project(tmp_path)
+    (tmp_path / ".git").rmdir()
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    write(tmp_path, ".env", "EXAMPLE=true\n")
+    subprocess.run(["git", "add", "-f", ".env"], cwd=tmp_path, check=True)
+    assert any(f.code == "GIT003" for f in scan(tmp_path).findings)
+
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+    healthy_project(worktree)
+    (worktree / ".git").rmdir()
+    write(worktree, ".git", "gitdir: ../repository/.git/worktrees/example\n")
+    # A .git file is a valid repository marker used by worktrees and submodules.
+    assert not any(f.code == "GIT001" for f in scan(worktree).findings)

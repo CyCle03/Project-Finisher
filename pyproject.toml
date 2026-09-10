@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Project-level health checks for AI-generated Python projects"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["tomli>=2; python_version < '3.11'"]
+dependencies = ["packaging>=24", "tomli>=2; python_version < '3.11'"]
 license = { file = "LICENSE" }
 authors = [{ name = "Project Finisher contributors" }]
 classifiers = [

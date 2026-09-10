@@ -1,16 +1,15 @@
 """Python environment checks."""
 
-from pathlib import Path
-
+from project_finisher.context import ProjectContext
 from project_finisher.core import Finding, Severity
 
 
 class EnvironmentAnalyzer:
     category = "environment"
 
-    def analyze(self, root: Path) -> list[Finding]:
+    def analyze(self, context: ProjectContext) -> list[Finding]:
         findings: list[Finding] = []
-        if not any(root.rglob("*.py")) and not (root / "pyproject.toml").exists():
+        if not context.with_suffix(".py") and context.named("pyproject.toml") is None:
             findings.append(
                 Finding(
                     self.category,
@@ -20,7 +19,7 @@ class EnvironmentAnalyzer:
                     "Point the scanner at a Python project directory.",
                 )
             )
-        if not any((root / name).is_dir() for name in (".venv", "venv")):
+        if not any((context.root / name).is_dir() for name in (".venv", "venv")):
             findings.append(
                 Finding(
                     self.category,

@@ -35,6 +35,16 @@ project-finisher scan . --severity warning
 Exit codes are CI-friendly: `0` means the displayed result has no findings, `1` means findings
 were displayed, and `2` means the scan could not run.
 
+Safe fixes are previewed by default and written only with explicit consent:
+
+```bash
+project-finisher fix .
+project-finisher fix . --apply
+```
+
+The first safe fixer adds missing Python, generated-file, and credential patterns to `.gitignore`.
+It never removes user content or dependencies.
+
 ## Example Output
 
 ```text
@@ -59,19 +69,22 @@ Total            97/100
 ## Checks
 
 - Environment: Python project and local virtual-environment signals
-- Dependencies: supported manifests and statically observed undeclared imports
+- Dependencies: requirements, PEP 621 and Poetry `pyproject.toml`, Pipfile, Poetry lock, uv lock,
+  PEP 508 requirements, common import/distribution aliases, and undeclared imports
 - Structure: README, installation guidance, license, and `.gitignore`
 - Tests: common test directory and filename conventions
-- Git: repository presence and sensitive/generated ignore patterns
-- Security: likely credential assignments and private-key headers, with values always redacted
+- Git: repository/worktree presence, effective sensitive/generated rules, and tracked sensitive files
+- Security: likely assignments, known token shapes, and private-key headers, with values redacted
 
 Static evidence can be ambiguous. Dependency and environment signals are warnings or information
 when the scanner cannot safely prove an error.
 
 ## JSON Output
 
-`--json` emits a versioned document containing project metadata, category scores, a summary, and
-stable finding objects. It is intended for future editors, CI integrations, and dashboards.
+`--json` emits a versioned document containing project metadata, filter metadata, category scores,
+a summary, and stable finding objects. `finding_count` is the complete scan count,
+`displayed_finding_count` is the count after filters, and scores always describe the complete scan.
+The format is intended for future editors, CI integrations, and dashboards.
 
 ## Architecture
 
@@ -81,7 +94,7 @@ and scores findings; terminal and JSON reporters only render the result. See
 
 ## Roadmap
 
-- Safe, previewable automatic fixes
+- Additional safe, previewable automatic fixes
 - Richer Python packaging and dependency reconciliation
 - JavaScript/TypeScript, Rust, Go, and Java analyzers
 - GitHub Actions and pre-commit integrations

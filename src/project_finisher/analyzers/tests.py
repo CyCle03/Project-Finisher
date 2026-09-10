@@ -1,15 +1,17 @@
 """Test-readiness checks."""
 
-from pathlib import Path
-
+from project_finisher.context import ProjectContext
 from project_finisher.core import Finding, Severity
 
 
 class TestAnalyzer:
     category = "tests"
 
-    def analyze(self, root: Path) -> list[Finding]:
-        has_tests = any(root.rglob("test_*.py")) or any(root.rglob("*_test.py"))
+    def analyze(self, context: ProjectContext) -> list[Finding]:
+        has_tests = any(
+            path.name.startswith("test_") or path.name.endswith("_test.py")
+            for path in context.with_suffix(".py")
+        )
         return (
             []
             if has_tests

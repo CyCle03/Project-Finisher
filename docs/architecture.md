@@ -1,8 +1,9 @@
 # Architecture
 
-The scanner is a small orchestration layer over independent analyzers. Every analyzer accepts a
-project root and returns immutable `Finding` values. Reporters consume the resulting `ScanResult`;
-they do not perform analysis. This keeps terminal and JSON output consistent.
+The scanner is a small orchestration layer over independent analyzers. A shared `ProjectContext`
+indexes files once, excludes generated directories, and never follows symbolic links. Every
+analyzer accepts that context and returns immutable `Finding` values. Reporters consume the
+resulting `ScanResult`; they do not perform analysis. This keeps terminal and JSON output consistent.
 
 The MVP uses the Python standard library and never imports or executes files from the scanned
 project. New language support should add language-specific analyzers behind the same interface,
@@ -17,5 +18,16 @@ Codes are stable public identifiers grouped by prefix: `ENV`, `DEP`, `STR`, `TST
 
 Category maxima total 100. Each finding deterministically subtracts 0, 3, 7, or 12 points for
 info, warning, error, or critical severity, capped at zero per category. Filtering output does
-not change the underlying health score.
+not change the underlying health score. JSON distinguishes total and displayed finding counts.
 
+## Safe fixes
+
+Fixes are planned separately from analysis, rendered as unified diffs, and are dry-run by default.
+`--apply` writes each changed file through a temporary sibling followed by an atomic replacement.
+The initial fixer only appends missing `.gitignore` rules; it does not delete or rewrite user code.
+
+## Security boundary
+
+The scanner does not import or execute target code. Files reached through symbolic links and common
+generated or dependency directories are excluded. Credential findings contain only file locations,
+line numbers, and redacted descriptions.

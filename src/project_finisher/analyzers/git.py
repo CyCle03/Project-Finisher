@@ -1,18 +1,65 @@
 """Git hygiene checks without executing project code."""
 
-from pathlib import Path
+from __future__ import annotations
 
+import subprocess
+from pathlib import Path, PurePosixPath
+
+from project_finisher.context import ProjectContext
 from project_finisher.core import Finding, Severity
 
 REQUIRED_PATTERNS = (".env", "*.pem", "*.key", "__pycache__/", ".venv/")
+SENSITIVE_PATTERNS = (".env", ".env.*", "*.pem", "*.key")
+
+
+def _active_lines(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    return {
+        line.strip().removeprefix("/")
+        for line in path.read_text(errors="ignore").splitlines()
+        if line.strip() and not line.lstrip().startswith("#") and not line.startswith("!")
+    }
+
+
+def _covered(pattern: str, rules: set[str]) -> bool:
+    normalized = pattern.rstrip("/")
+    candidates = {rule.rstrip("/") for rule in rules}
+    if normalized in candidates:
+        return True
+    if pattern == ".env":
+        return any(rule in {".env*", ".env.*"} for rule in candidates)
+    return False
+
+
+def _sensitive(path: str) -> bool:
+    pure = PurePosixPath(path)
+    return any(pure.match(pattern) or pure.name == pattern for pattern in SENSITIVE_PATTERNS)
+
+
+def _tracked_files(root: Path) -> tuple[str, ...]:
+    if not (root / ".git").exists():
+        return ()
+    try:
+        result = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            timeout=5,
+        )
+    except (FileNotFoundError, subprocess.SubprocessError):
+        return ()
+    return tuple(value for value in result.stdout.decode(errors="replace").split("\0") if value)
 
 
 class GitAnalyzer:
     category = "git"
 
-    def analyze(self, root: Path) -> list[Finding]:
+    def analyze(self, context: ProjectContext) -> list[Finding]:
         findings: list[Finding] = []
-        if not (root / ".git").exists():
+        git_marker = context.root / ".git"
+        if not git_marker.exists():
             findings.append(
                 Finding(
                     self.category,
@@ -22,10 +69,10 @@ class GitAnalyzer:
                     "Run `git init` when you are ready to track this project.",
                 )
             )
-        ignore = root / ".gitignore"
-        content = ignore.read_text(errors="ignore") if ignore.exists() else ""
+        ignore = context.root / ".gitignore"
+        rules = _active_lines(ignore)
         for pattern in REQUIRED_PATTERNS:
-            if pattern not in content:
+            if not _covered(pattern, rules):
                 findings.append(
                     Finding(
                         self.category,
@@ -37,4 +84,16 @@ class GitAnalyzer:
                         fixable=True,
                     )
                 )
+        findings.extend(
+            Finding(
+                self.category,
+                Severity.ERROR,
+                "GIT003",
+                "A potentially sensitive file is tracked by Git",
+                "Remove it from Git history if necessary, rotate real credentials, and ignore it.",
+                tracked,
+            )
+            for tracked in _tracked_files(context.root)
+            if _sensitive(tracked)
+        )
         return findings
