@@ -1,12 +1,14 @@
 # Project Finisher
 
 [English](README.md) · [Finding 코드](docs/findings.ko.md) ·
-[아키텍처](docs/architecture.ko.md) · [기여 가이드](CONTRIBUTING.ko.md)
+[아키텍처](docs/architecture.ko.md) · [변경 기록](CHANGELOG.md) ·
+[기여 가이드](CONTRIBUTING.ko.md)
 
 > AI는 코드를 빠르게 만들 수 있습니다. Project Finisher는 그 코드가 실제 프로젝트로
 > 실행·관리·공유·배포될 준비가 되었는지 확인합니다.
 
-Project Finisher는 Python 프로젝트 전체의 상태를 정적으로 검사하는 로컬 우선 CLI입니다.
+Project Finisher는 Python 및 JavaScript/TypeScript 프로젝트 전체의 상태를 정적으로 검사하는
+로컬 우선 CLI입니다.
 실행 환경, 의존성, 저장소 구조, 테스트 준비도, Git 위생, 보안 위험을 한 번에 확인하고
 각 문제에 안정적인 코드와 구체적인 해결 방법을 제공합니다.
 
@@ -71,15 +73,16 @@ project-finisher fix .
 project-finisher fix . --apply
 ```
 
-v0.1.0의 자동 수정은 `.gitignore`에 빠진 Python 생성물 및 credential 패턴만 추가합니다.
+v0.2.0의 자동 수정은 `.gitignore`에 빠진 언어별 생성물 및 credential 패턴만 추가합니다.
 사용자 코드나 dependency를 삭제하거나 임의로 변경하지 않습니다. 반복 실행해도 같은 항목을
 중복 추가하지 않습니다.
 
 ## 검사 항목
 
-- Environment: Python 프로젝트와 로컬 virtual environment 신호
+- Environment: 언어 감지와 Python 로컬 virtual environment 신호
 - Dependencies: requirements, PEP 621/Poetry `pyproject.toml`, Pipfile, Poetry/uv lock,
   PEP 508 requirement, 미선언 import, 일반적인 import/배포 패키지 이름 차이
+- JavaScript/TypeScript: 하위 `package.json`, 일반적인 lock 파일, import와 dependency
 - Structure: README, 설치 안내, LICENSE, `.gitignore`, 읽을 수 없는 경로
 - Tests: `test_*.py`, `*_test.py` 테스트 파일
 - Git: 일반 저장소와 worktree, ignore 규칙, 추적 중인 민감 파일
@@ -87,6 +90,19 @@ v0.1.0의 자동 수정은 `.gitignore`에 빠진 Python 생성물 및 credentia
 
 정적 분석만으로 확정할 수 없는 문제는 error로 단정하지 않고 warning 또는 info로 표시합니다.
 전체 코드는 [Finding 코드 문서](docs/findings.ko.md)에서 확인할 수 있습니다.
+
+## 검토한 Finding 제외
+
+의도적으로 허용한 finding이나 생성 경로는 `.project-finisher.toml`에 기록할 수 있습니다.
+
+```toml
+[suppress]
+codes = ["ENV002"]
+paths = ["generated/**", "tests/fixtures/**"]
+```
+
+각 JSON finding에는 `low`, `medium`, `high` 중 하나인 `confidence`가 포함됩니다. suppression은
+점수 계산 전에 적용되므로, 이유를 검토한 뒤 설정 파일을 저장소에 함께 커밋하는 것을 권장합니다.
 
 ## 점수
 
@@ -132,8 +148,8 @@ GitHub Actions는 Python 3.10, 3.11, 3.12, 3.13에서 테스트하고 lint와 ty
 
 ## 현재 제한사항
 
-- v0.1.0은 Python 프로젝트만 분석합니다.
 - import 이름과 배포 패키지 이름 연결은 작은 내장 alias 목록을 사용하므로 확인이 필요할 수 있습니다.
+- JavaScript import 검사는 보수적이며 모든 문법을 완전한 parser 수준으로 처리하지는 않습니다.
 - 정적 분석만으로 선언된 dependency의 실제 런타임 사용 여부를 확정할 수 없습니다.
 - 자동 수정은 현재 `.gitignore` 규칙만 지원합니다.
 

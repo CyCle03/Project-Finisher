@@ -1,11 +1,13 @@
 # Project Finisher
 
 [한국어 문서](README.ko.md) · [Finding reference](docs/findings.md) ·
-[Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
+[Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) ·
+[Contributing](CONTRIBUTING.md)
 
 > AI coding tools can generate code quickly. Project Finisher checks what happens after generation.
 
-Project Finisher is a deterministic, local-first CLI that answers a project-level question:
+Project Finisher is a deterministic, local-first CLI for Python and JavaScript/TypeScript projects
+that answers a project-level question:
 **is this repository ready to run, maintain, share, and deploy?** It finds environment,
 dependency, structure, test, Git, and security hygiene issues, then gives concrete next steps.
 
@@ -78,11 +80,12 @@ Total            97/100
 
 ## Checks
 
-- Environment: Python project and local virtual-environment signals
+- Environment: detected language and Python virtual-environment signals
 - Dependencies: requirements, PEP 621 and Poetry `pyproject.toml`, Pipfile, Poetry lock, uv lock,
   PEP 508 requirements, common import/distribution aliases, and undeclared imports
 - Structure: README, installation guidance, license, and `.gitignore`
-- Tests: common test directory and filename conventions
+- JavaScript/TypeScript: nested package manifests, common lock files, imports, and dependencies
+- Tests: Python and JavaScript/TypeScript test filename conventions
 - Git: repository/worktree presence, effective sensitive/generated rules, and tracked sensitive files
 - Security: likely assignments, known token shapes, and private-key headers, with values redacted
 
@@ -90,6 +93,19 @@ Static evidence can be ambiguous. Dependency and environment signals are warning
 when the scanner cannot safely prove an error.
 
 See the [finding reference](docs/findings.md) for every stable code and recommended response.
+
+## Suppressing Accepted Findings
+
+Create `.project-finisher.toml` when a reviewed finding or generated path is intentionally accepted:
+
+```toml
+[suppress]
+codes = ["ENV002"]
+paths = ["generated/**", "tests/fixtures/**"]
+```
+
+Each JSON finding includes `confidence` (`low`, `medium`, or `high`) to help integrations prioritize
+manual review. Suppression happens before scoring and should be committed only with a clear reason.
 
 ## JSON Output
 
@@ -127,8 +143,8 @@ CI runs the tests on Python 3.10 through 3.13 and runs lint and type checking se
 
 ## Current Limitations
 
-- Python is the only language analyzed in v0.1.0.
 - Import-to-distribution matching uses a small built-in alias table and may need manual verification.
+- JavaScript import analysis is intentionally conservative and does not fully parse every syntax form.
 - Static analysis cannot prove that every declared dependency is used at runtime.
 - Automatic fixes currently cover only missing `.gitignore` rules.
 

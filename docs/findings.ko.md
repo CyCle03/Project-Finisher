@@ -12,11 +12,16 @@ severity는 조정될 수 있지만, 이미 사용한 코드를 다른 의미로
 | DEP003 | error | TOML dependency 파일 파싱 실패 | TOML 문법을 수정합니다. |
 | DEP004 | warning | PEP 508로 해석할 수 없는 requirement | 유효한 PEP 508 형식으로 작성합니다. |
 | DEP005 | error | Python 문법 오류로 import 분석 실패 | 표시된 소스 줄을 수정합니다. |
+| DEP006 | error | `package.json` 파싱 실패 | JSON 문법을 수정합니다. |
+| DEP007 | info | JavaScript lock 파일 없음 | 선택한 package manager의 lock 파일을 커밋합니다. |
+| DEP008 | warning | JavaScript import가 선언되지 않음 | 가장 가까운 `package.json`에 선언합니다. |
+| DEP009 | warning | JavaScript 소스에 package manifest가 없음 | 외부 패키지가 필요하면 추가합니다. |
 | STR001 | warning | README 없음 | 프로젝트 목적과 사용법을 문서화합니다. |
 | STR002 | warning | 설치 안내 부족 | 재현 가능한 설치 명령을 추가합니다. |
 | STR003 | warning | LICENSE 없음 | 라이선스를 선택하고 전문을 추가합니다. |
 | STR004 | warning | `.gitignore` 없음 | Python용 ignore 파일을 추가합니다. 안전한 자동 수정이 가능합니다. |
 | STR005 | warning | 검사하지 못한 경로 존재 | 권한을 수정하고 다시 검사합니다. |
+| STR006 | error | `.project-finisher.toml` 파싱 실패 | TOML 문법을 수정합니다. |
 | TST001 | warning | 테스트 파일 없음 | 핵심 동작을 검증하는 자동 테스트를 추가합니다. |
 | GIT001 | warning | Git 저장소/worktree가 아님 | 버전 관리가 필요하면 Git을 초기화합니다. |
 | GIT002 | warning | 보호용 ignore 규칙 누락 | 안전한 수정을 미리 보거나 규칙을 직접 추가합니다. |

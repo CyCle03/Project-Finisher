@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import fnmatch
 from dataclasses import asdict, dataclass
 from enum import IntEnum
 from pathlib import Path
 from typing import Protocol
 
 from project_finisher.context import ProjectContext
+
+try:
+    import tomllib
+except ImportError:  # pragma: no cover - exercised by the Python 3.10 CI job
+    import tomli as tomllib  # type: ignore[import-not-found,no-redef]
 
 
 class Severity(IntEnum):
@@ -31,6 +37,7 @@ class Finding:
     file: str | None = None
     line: int | None = None
     fixable: bool = False
+    confidence: str = "medium"
 
     def to_dict(self) -> dict[str, object]:
         data = asdict(self)
@@ -82,7 +89,7 @@ class ScanResult:
         displayed = self.findings if displayed_findings is None else displayed_findings
         return {
             "schema_version": "1.0",
-            "tool_version": "0.1.0",
+            "tool_version": "0.2.0",
             "project": {"path": str(self.root), "type": self.project_type},
             "summary": {
                 "score": self.score,
@@ -96,6 +103,32 @@ class ScanResult:
             "scores": self.scores,
             "findings": [finding.to_dict() for finding in displayed],
         }
+
+
+def _suppressions(root: Path) -> tuple[set[str], tuple[str, ...], Finding | None]:
+    config = root / ".project-finisher.toml"
+    if not config.exists():
+        return set(), (), None
+    try:
+        data = tomllib.loads(config.read_text())
+        section = data.get("suppress", {})
+        codes = {str(value) for value in section.get("codes", [])}
+        paths = tuple(str(value) for value in section.get("paths", []))
+        return codes, paths, None
+    except (OSError, tomllib.TOMLDecodeError, TypeError) as exc:
+        return (
+            set(),
+            (),
+            Finding(
+                "structure",
+                Severity.ERROR,
+                "STR006",
+                "Project Finisher configuration cannot be parsed",
+                f"Fix `.project-finisher.toml` and scan again ({exc}).",
+                ".project-finisher.toml",
+                confidence="high",
+            ),
+        )
 
 
 def _score(findings: list[Finding]) -> dict[str, int]:
@@ -117,7 +150,9 @@ def scan(root: Path) -> ScanResult:
     context = ProjectContext.build(resolved)
     findings: list[Finding] = []
     for analyzer in ANALYZERS:
-        findings.extend(analyzer.analyze(context))
+        supported = getattr(analyzer, "supported_languages", None)
+        if supported is None or context.languages & supported:
+            findings.extend(analyzer.analyze(context))
     for error in context.walk_errors:
         findings.append(
             Finding(
@@ -128,11 +163,24 @@ def scan(root: Path) -> ScanResult:
                 recommendation=f"Check permissions and scan again: {error}",
             )
         )
+    suppressed_codes, suppressed_paths, config_error = _suppressions(resolved)
+    if config_error:
+        findings.append(config_error)
+    findings = [
+        finding
+        for finding in findings
+        if finding.code not in suppressed_codes
+        and not (
+            finding.file
+            and any(fnmatch.fnmatch(finding.file, pattern) for pattern in suppressed_paths)
+        )
+    ]
     findings.sort(key=lambda item: (-int(item.severity), item.category, item.code, item.file or ""))
-    is_python = bool(context.with_suffix(".py")) or context.named("pyproject.toml") is not None
+    labels = {"python": "Python", "javascript": "JavaScript/TypeScript"}
+    project_type = " + ".join(labels[item] for item in sorted(context.languages)) or "Unknown"
     return ScanResult(
         root=resolved,
-        project_type="Python" if is_python else "Unknown",
+        project_type=project_type,
         findings=tuple(findings),
         scores=_score(findings),
     )

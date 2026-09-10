@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import sys
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from packaging.requirements import InvalidRequirement, Requirement
@@ -19,11 +20,12 @@ from project_finisher.core import Finding, Severity
 
 FILES = ("requirements.txt", "pyproject.toml", "poetry.lock", "uv.lock", "Pipfile")
 IMPORT_DISTRIBUTION_ALIASES = {
-    "bs4": "beautifulsoup4",
-    "cv2": "opencv-python",
-    "pil": "pillow",
-    "sklearn": "scikit-learn",
-    "yaml": "pyyaml",
+    "bs4": {"beautifulsoup4"},
+    "cv2": {"opencv-python", "opencv-python-headless", "opencv-contrib-python"},
+    "paho": {"paho-mqtt"},
+    "pil": {"pillow"},
+    "sklearn": {"scikit-learn"},
+    "yaml": {"pyyaml"},
 }
 
 
@@ -44,10 +46,8 @@ def _string_values(value: object) -> Iterable[str]:
     return ()
 
 
-def _parse_toml(context: ProjectContext, name: str) -> tuple[dict[str, Any], Finding | None]:
-    path = context.named(name)
-    if path is None:
-        return {}, None
+def _parse_toml(context: ProjectContext, path: Path) -> tuple[dict[str, Any], Finding | None]:
+    name = context.relative(path)
     try:
         return tomllib.loads(path.read_text()), None
     except (OSError, tomllib.TOMLDecodeError) as exc:
@@ -67,8 +67,12 @@ def _parse_toml(context: ProjectContext, name: str) -> tuple[dict[str, Any], Fin
 def _declared(context: ProjectContext) -> tuple[set[str], list[Finding]]:
     names: set[str] = set()
     findings: list[Finding] = []
-    requirements = context.named("requirements.txt")
-    if requirements:
+    requirement_files = tuple(
+        path
+        for path in context.files
+        if path.name.startswith("requirements") and path.suffix == ".txt"
+    )
+    for requirements in requirement_files:
         for number, line in enumerate(requirements.read_text(errors="ignore").splitlines(), 1):
             value = line.split("#", 1)[0].strip()
             if not value or value.startswith(("-", "http", "git+")):
@@ -84,50 +88,58 @@ def _declared(context: ProjectContext) -> tuple[set[str], list[Finding]]:
                         "DEP004",
                         "A requirement could not be interpreted",
                         "Rewrite it as a valid PEP 508 requirement.",
-                        "requirements.txt",
+                        context.relative(requirements),
                         number,
                     )
                 )
 
-    pyproject, error = _parse_toml(context, "pyproject.toml")
-    if error:
-        findings.append(error)
-    project = pyproject.get("project", {})
-    dependency_values = list(_string_values(project.get("dependencies", [])))
-    for group in project.get("optional-dependencies", {}).values():
-        dependency_values.extend(_string_values(group))
-    poetry_dependencies = pyproject.get("tool", {}).get("poetry", {}).get("dependencies", {})
-    if isinstance(poetry_dependencies, dict):
-        names.update(_normalized(name) for name in poetry_dependencies if name != "python")
-    names.update(filter(None, (_requirement_name(value) for value in dependency_values)))
-
-    pipfile, error = _parse_toml(context, "Pipfile")
-    if error:
-        findings.append(error)
-    for section in ("packages", "dev-packages"):
-        values = pipfile.get(section, {})
-        if isinstance(values, dict):
-            names.update(_normalized(name) for name in values)
-
-    for lock_name in ("poetry.lock", "uv.lock"):
-        lock_data, error = _parse_toml(context, lock_name)
+    for pyproject_path in context.all_named("pyproject.toml"):
+        pyproject, error = _parse_toml(context, pyproject_path)
         if error:
             findings.append(error)
-        packages = lock_data.get("package", [])
-        if isinstance(packages, list):
-            names.update(
-                _normalized(package["name"])
-                for package in packages
-                if isinstance(package, dict) and isinstance(package.get("name"), str)
-            )
+        project = pyproject.get("project", {})
+        dependency_values = list(_string_values(project.get("dependencies", [])))
+        for group in project.get("optional-dependencies", {}).values():
+            dependency_values.extend(_string_values(group))
+        poetry_dependencies = pyproject.get("tool", {}).get("poetry", {}).get("dependencies", {})
+        if isinstance(poetry_dependencies, dict):
+            names.update(_normalized(name) for name in poetry_dependencies if name != "python")
+        names.update(filter(None, (_requirement_name(value) for value in dependency_values)))
+
+    for pipfile_path in context.all_named("Pipfile"):
+        pipfile, error = _parse_toml(context, pipfile_path)
+        if error:
+            findings.append(error)
+        for section in ("packages", "dev-packages"):
+            values = pipfile.get(section, {})
+            if isinstance(values, dict):
+                names.update(_normalized(name) for name in values)
+
+    for lock_name in ("poetry.lock", "uv.lock"):
+        for lock_path in context.all_named(lock_name):
+            lock_data, error = _parse_toml(context, lock_path)
+            if error:
+                findings.append(error)
+            packages = lock_data.get("package", [])
+            if isinstance(packages, list):
+                names.update(
+                    _normalized(package["name"])
+                    for package in packages
+                    if isinstance(package, dict) and isinstance(package.get("name"), str)
+                )
     return names, findings
 
 
 class DependencyAnalyzer:
     category = "dependencies"
+    supported_languages = frozenset({"python"})
 
     def analyze(self, context: ProjectContext) -> list[Finding]:
-        manifests = [name for name in FILES if context.named(name)]
+        manifests = [
+            path
+            for path in context.files
+            if path.name in FILES or path.name.startswith("requirements") and path.suffix == ".txt"
+        ]
         if not manifests:
             return [
                 Finding(
@@ -147,6 +159,7 @@ class DependencyAnalyzer:
             for path in base.iterdir()
             if path.is_dir()
         }
+        local.update(path.stem for path in context.with_suffix(".py"))
         for path in context.with_suffix(".py"):
             try:
                 tree = ast.parse(path.read_text(errors="ignore"))
@@ -181,8 +194,8 @@ class DependencyAnalyzer:
         stdlib: set[str] = getattr(sys, "stdlib_module_names", set())
         missing = []
         for name in imports:
-            distribution = IMPORT_DISTRIBUTION_ALIASES.get(_normalized(name), _normalized(name))
-            if name not in stdlib and name not in local and distribution not in declared:
+            distributions = IMPORT_DISTRIBUTION_ALIASES.get(_normalized(name), {_normalized(name)})
+            if name not in stdlib and name not in local and not distributions & declared:
                 missing.append(name)
         findings.extend(
             Finding(

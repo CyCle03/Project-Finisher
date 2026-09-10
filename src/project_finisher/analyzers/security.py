@@ -9,7 +9,7 @@ from project_finisher.core import Finding, Severity
 
 ASSIGNMENT = re.compile(
     r"(?i)[\"']?\b(api[_-]?key|password|secret|token)\b[\"']?\s*[:=]\s*"
-    r"[\"']?([^\s,;\"']{8,})"
+    r"([\"'])([^\"']{8,})\2"
 )
 PRIVATE_KEY = re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")
 KNOWN_TOKEN = re.compile(r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{20,})\b")
@@ -51,6 +51,7 @@ class SecurityAnalyzer:
                             "from a protected environment variable.",
                             context.relative(path),
                             number,
+                            confidence="high" if private_key or known_token else "low",
                         )
                     )
         return findings

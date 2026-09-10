@@ -8,8 +8,20 @@ from pathlib import Path, PurePosixPath
 from project_finisher.context import ProjectContext
 from project_finisher.core import Finding, Severity
 
-REQUIRED_PATTERNS = (".env", "*.pem", "*.key", "__pycache__/", ".venv/")
+REQUIRED_PATTERNS = (".env", "*.pem", "*.key")
+PYTHON_PATTERNS = ("__pycache__/", ".venv/")
+JAVASCRIPT_PATTERNS = ("node_modules/",)
 SENSITIVE_PATTERNS = (".env", ".env.*", "*.pem", "*.key")
+ENV_TEMPLATES = {".env.example", ".env.sample", ".env.template"}
+
+
+def required_patterns(context: ProjectContext) -> tuple[str, ...]:
+    patterns = list(REQUIRED_PATTERNS)
+    if "python" in context.languages:
+        patterns.extend(PYTHON_PATTERNS)
+    if "javascript" in context.languages:
+        patterns.extend(JAVASCRIPT_PATTERNS)
+    return tuple(patterns)
 
 
 def _active_lines(path: Path) -> set[str]:
@@ -34,6 +46,8 @@ def _covered(pattern: str, rules: set[str]) -> bool:
 
 def _sensitive(path: str) -> bool:
     pure = PurePosixPath(path)
+    if pure.name in ENV_TEMPLATES:
+        return False
     return any(pure.match(pattern) or pure.name == pattern for pattern in SENSITIVE_PATTERNS)
 
 
@@ -71,7 +85,7 @@ class GitAnalyzer:
             )
         ignore = context.root / ".gitignore"
         rules = _active_lines(ignore)
-        for pattern in REQUIRED_PATTERNS:
+        for pattern in required_patterns(context):
             if not _covered(pattern, rules):
                 findings.append(
                     Finding(

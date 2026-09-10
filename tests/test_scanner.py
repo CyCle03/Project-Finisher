@@ -67,9 +67,71 @@ def test_secret_value_never_appears_in_finding(tmp_path: Path) -> None:
 def test_empty_directory_and_non_python_directory(tmp_path: Path) -> None:
     empty = scan(tmp_path)
     assert empty.project_type == "Unknown"
-    assert any(f.code == "ENV001" for f in empty.findings)
+    assert not any(f.code.startswith(("ENV", "DEP", "TST")) for f in empty.findings)
     write(tmp_path, "index.js", "console.log('hello')\n")
-    assert scan(tmp_path).project_type == "Unknown"
+    assert scan(tmp_path).project_type == "JavaScript/TypeScript"
+
+
+def test_javascript_dependencies_tests_and_language_specific_ignore(tmp_path: Path) -> None:
+    write(
+        tmp_path,
+        "package.json",
+        '{"dependencies":{"express":"^5"},"devDependencies":{"vitest":"^3"}}',
+    )
+    write(tmp_path, "package-lock.json", "{}")
+    write(
+        tmp_path, "src/app.ts", 'import express from "express";\nimport leftPad from "left-pad";\n'
+    )
+    write(tmp_path, "src/app.test.ts", "export {};\n")
+    write(tmp_path, "README.md", "# App\n\n## Installation\n")
+    write(tmp_path, "LICENSE", "MIT")
+    write(tmp_path, ".gitignore", ".env\n*.pem\n*.key\nnode_modules/\n")
+    (tmp_path / ".git").mkdir()
+    result = scan(tmp_path)
+    assert result.project_type == "JavaScript/TypeScript"
+    assert any(f.code == "DEP008" and "left-pad" in f.message for f in result.findings)
+    assert not any(f.code in {"DEP001", "ENV002", "TST001"} for f in result.findings)
+    assert not any(".venv" in f.message or "__pycache__" in f.message for f in result.findings)
+
+
+def test_monorepo_discovers_nested_python_and_javascript_manifests(tmp_path: Path) -> None:
+    healthy_project(tmp_path)
+    (tmp_path / "pyproject.toml").unlink()
+    write(tmp_path, "backend/requirements.txt", "requests>=2\n")
+    write(tmp_path, "backend/app.py", "import requests\n")
+    write(tmp_path, "web/package.json", '{"dependencies":{"react":"^19"}}')
+    write(tmp_path, "web/package-lock.json", "{}")
+    write(tmp_path, "web/app.tsx", 'import React from "react";\n')
+    result = scan(tmp_path)
+    assert result.project_type == "JavaScript/TypeScript + Python"
+    assert not any(f.code in {"DEP001", "DEP002", "DEP008"} for f in result.findings)
+
+
+def test_env_template_is_allowed_and_security_ignores_variable_flow(tmp_path: Path) -> None:
+    healthy_project(tmp_path)
+    write(tmp_path, ".env.example", "API_KEY=replace-me\n")
+    write(
+        tmp_path,
+        "app.ts",
+        "const password = process.env.DB_PASSWORD;\nfunction f(token: string) {}\n",
+    )
+    assert not any(f.code in {"GIT003", "SEC001"} for f in scan(tmp_path).findings)
+
+
+def test_suppression_by_code_and_path_and_confidence_output(tmp_path: Path) -> None:
+    healthy_project(tmp_path)
+    write(tmp_path, "one.py", "import requests\n")
+    write(tmp_path, "generated/two.py", "import flask\n")
+    write(
+        tmp_path,
+        ".project-finisher.toml",
+        '[suppress]\ncodes=["ENV002"]\npaths=["generated/**"]\n',
+    )
+    result = scan(tmp_path)
+    dependency_findings = [f for f in result.findings if f.code == "DEP002"]
+    assert len(dependency_findings) == 1
+    assert dependency_findings[0].file == "one.py"
+    assert dependency_findings[0].to_dict()["confidence"] == "medium"
 
 
 def test_symlink_target_outside_project_is_not_scanned(tmp_path: Path) -> None:

@@ -60,3 +60,10 @@ critical 12점을 해당 카테고리에서 차감하며 최저 점수는 0입�
 
 모든 새 finding에는 안정적인 코드, 실행 가능한 권장 조치, 정상/실패/잘못된 입력 테스트가
 필요합니다.
+
+## 언어 라우팅과 suppression
+
+`ProjectContext.languages`가 언어별 analyzer를 선택하고 저장소 공통 검사는 모든 언어에
+재사용됩니다. 하위 manifest를 검색해 모노레포를 지원합니다. 검토가 끝난 코드와 glob 경로는
+`.project-finisher.toml`에서 제외할 수 있으며 점수 계산 전에 적용됩니다. 모든 finding에는
+탐지 확실성을 나타내는 confidence가 포함됩니다.

@@ -8,7 +8,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from project_finisher.analyzers.git import REQUIRED_PATTERNS, _active_lines, _covered
+from project_finisher.analyzers.git import _active_lines, _covered, required_patterns
+from project_finisher.context import ProjectContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +34,8 @@ def plan_safe_fixes(root: Path) -> tuple[FileChange, ...]:
     ignore = root / ".gitignore"
     before = ignore.read_text(errors="ignore") if ignore.exists() else ""
     rules = _active_lines(ignore)
-    missing = [pattern for pattern in REQUIRED_PATTERNS if not _covered(pattern, rules)]
+    context = ProjectContext.build(root)
+    missing = [pattern for pattern in required_patterns(context) if not _covered(pattern, rules)]
     if not missing:
         return ()
     separator = "" if not before or before.endswith("\n") else "\n"

@@ -9,12 +9,14 @@ from pathlib import Path
 SKIP_DIRECTORIES = {
     ".git",
     ".mypy_cache",
+    ".next",
     ".pytest_cache",
     ".ruff_cache",
     ".tox",
     ".venv",
     "__pycache__",
     "build",
+    "coverage",
     "dist",
     "node_modules",
     "venv",
@@ -27,6 +29,17 @@ class ProjectContext:
     files: tuple[Path, ...]
     directories: frozenset[Path]
     walk_errors: tuple[str, ...]
+
+    @property
+    def languages(self) -> frozenset[str]:
+        languages: set[str] = set()
+        suffixes = {path.suffix.lower() for path in self.files}
+        names = {path.name for path in self.files}
+        if ".py" in suffixes or "pyproject.toml" in names or "requirements.txt" in names:
+            languages.add("python")
+        if suffixes & {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"} or "package.json" in names:
+            languages.add("javascript")
+        return frozenset(languages)
 
     @classmethod
     def build(cls, root: Path) -> ProjectContext:
@@ -62,6 +75,9 @@ class ProjectContext:
     def named(self, name: str) -> Path | None:
         candidate = self.root / name
         return candidate if candidate in self.files else None
+
+    def all_named(self, name: str) -> tuple[Path, ...]:
+        return tuple(path for path in self.files if path.name == name)
 
     def with_suffix(self, suffix: str) -> tuple[Path, ...]:
         return tuple(path for path in self.files if path.suffix == suffix)

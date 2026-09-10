@@ -12,11 +12,16 @@ code will not be reused for a different meaning.
 | DEP003 | error | TOML dependency file cannot be parsed | Correct the TOML syntax. |
 | DEP004 | warning | A requirement is not valid PEP 508 | Rewrite the requirement in PEP 508 form. |
 | DEP005 | error | Python syntax prevents import analysis | Correct the indicated source line. |
+| DEP006 | error | `package.json` cannot be parsed | Correct the JSON syntax. |
+| DEP007 | info | JavaScript lock file missing | Commit the selected package manager's lock file. |
+| DEP008 | warning | JavaScript import is undeclared | Declare it in the nearest owning `package.json`. |
+| DEP009 | warning | JavaScript sources have no package manifest | Add one if external packages are required. |
 | STR001 | warning | README missing | Add project purpose and usage documentation. |
 | STR002 | warning | Installation guidance missing | Add reproducible installation commands. |
 | STR003 | warning | License missing | Choose a license and add its full text. |
 | STR004 | warning | `.gitignore` missing | Add a Python-aware ignore file; this is safely fixable. |
 | STR005 | warning | A path could not be inspected | Correct permissions and scan again. |
+| STR006 | error | `.project-finisher.toml` cannot be parsed | Correct its TOML syntax. |
 | TST001 | warning | No test files detected | Add focused automated tests. |
 | GIT001 | warning | Git repository/worktree not detected | Initialize Git if source control is intended. |
 | GIT002 | warning | A protective ignore rule is missing | Preview and apply the safe fix or add the rule manually. |

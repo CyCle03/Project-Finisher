@@ -6,6 +6,7 @@ from project_finisher.core import Finding, Severity
 
 class EnvironmentAnalyzer:
     category = "environment"
+    supported_languages = frozenset({"python"})
 
     def analyze(self, context: ProjectContext) -> list[Finding]:
         findings: list[Finding] = []

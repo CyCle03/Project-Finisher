@@ -26,6 +26,7 @@ def test_invalid_path_returns_two(tmp_path: Path, capsys: pytest.CaptureFixture[
 def test_fix_is_dry_run_by_default_and_apply_is_explicit(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    (tmp_path / "app.py").write_text("")
     assert main(["fix", str(tmp_path)]) == 1
     preview = capsys.readouterr().out
     assert "Dry run only" in preview

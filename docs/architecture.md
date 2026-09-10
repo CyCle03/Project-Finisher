@@ -7,9 +7,9 @@ indexes files once, excludes generated directories, and never follows symbolic l
 analyzer accepts that context and returns immutable `Finding` values. Reporters consume the
 resulting `ScanResult`; they do not perform analysis. This keeps terminal and JSON output consistent.
 
-The MVP uses the Python standard library and never imports or executes files from the scanned
-project. New language support should add language-specific analyzers behind the same interface,
-while project-wide checks such as Git and security remain reusable.
+The scanner uses small parsing dependencies but never imports or executes files from the scanned
+project. Language-specific analyzers share the same interface, while project-wide checks such as
+Git and security remain reusable.
 
 ## Finding codes
 
@@ -33,3 +33,9 @@ The initial fixer only appends missing `.gitignore` rules; it does not delete or
 The scanner does not import or execute target code. Files reached through symbolic links and common
 generated or dependency directories are excluded. Credential findings contain only file locations,
 line numbers, and redacted descriptions.
+
+## Language routing and suppressions
+
+`ProjectContext.languages` routes language-specific analyzers while repository-wide checks remain
+shared. Nested manifests support monorepos. Reviewed codes and glob paths can be suppressed through
+`.project-finisher.toml`; suppression occurs before scoring. Every finding exposes a confidence level.
