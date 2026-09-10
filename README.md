@@ -1,5 +1,8 @@
 # Project Finisher
 
+[한국어 문서](README.ko.md) · [Finding reference](docs/findings.md) ·
+[Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
+
 > AI coding tools can generate code quickly. Project Finisher checks what happens after generation.
 
 Project Finisher is a deterministic, local-first CLI that answers a project-level question:
@@ -14,6 +17,10 @@ scanned project, and does not send source code or credentials anywhere.
 Project Finisher requires Python 3.10 or newer.
 
 ```bash
+git clone https://github.com/CyCle03/Project-Finisher.git
+cd Project-Finisher
+python -m venv .venv
+source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -e .
 ```
 
@@ -31,6 +38,9 @@ project-finisher scan . --json
 project-finisher scan . --category security
 project-finisher scan . --severity warning
 ```
+
+`--severity` is a minimum threshold. Filters affect displayed findings and the exit code, but the
+score always represents the complete scan.
 
 Exit codes are CI-friendly: `0` means the displayed result has no findings, `1` means findings
 were displayed, and `2` means the scan could not run.
@@ -79,12 +89,48 @@ Total            97/100
 Static evidence can be ambiguous. Dependency and environment signals are warnings or information
 when the scanner cannot safely prove an error.
 
+See the [finding reference](docs/findings.md) for every stable code and recommended response.
+
 ## JSON Output
 
 `--json` emits a versioned document containing project metadata, filter metadata, category scores,
 a summary, and stable finding objects. `finding_count` is the complete scan count,
 `displayed_finding_count` is the count after filters, and scores always describe the complete scan.
 The format is intended for future editors, CI integrations, and dashboards.
+
+```json
+{
+  "schema_version": "1.0",
+  "summary": {
+    "score": 97,
+    "finding_count": 1,
+    "displayed_finding_count": 0
+  },
+  "filter": {
+    "category": "security",
+    "minimum_severity": "warning"
+  },
+  "findings": []
+}
+```
+
+## Development
+
+```bash
+python -m pip install -e '.[dev]'
+pytest
+ruff check .
+mypy
+```
+
+CI runs the tests on Python 3.10 through 3.13 and runs lint and type checking separately.
+
+## Current Limitations
+
+- Python is the only language analyzed in v0.1.0.
+- Import-to-distribution matching uses a small built-in alias table and may need manual verification.
+- Static analysis cannot prove that every declared dependency is used at runtime.
+- Automatic fixes currently cover only missing `.gitignore` rules.
 
 ## Architecture
 

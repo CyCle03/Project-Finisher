@@ -1,5 +1,7 @@
 # Architecture
 
+[한국어](architecture.ko.md) · [Finding reference](findings.md)
+
 The scanner is a small orchestration layer over independent analyzers. A shared `ProjectContext`
 indexes files once, excludes generated directories, and never follows symbolic links. Every
 analyzer accepts that context and returns immutable `Finding` values. Reporters consume the

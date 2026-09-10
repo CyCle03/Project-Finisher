@@ -1,5 +1,7 @@
 # Contributing
 
+[한국어](CONTRIBUTING.ko.md)
+
 Thanks for helping make AI-generated projects easier to maintain.
 
 1. Create a virtual environment: `python -m venv .venv`.
