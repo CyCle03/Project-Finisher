@@ -1,0 +1,97 @@
+# Project Finisher
+
+> AI coding tools can generate code quickly. Project Finisher checks what happens after generation.
+
+Project Finisher is a deterministic, local-first CLI that answers a project-level question:
+**is this repository ready to run, maintain, share, and deploy?** It finds environment,
+dependency, structure, test, Git, and security hygiene issues, then gives concrete next steps.
+
+It does not replace Ruff, mypy, or pytest. It sits one level above them, does not execute the
+scanned project, and does not send source code or credentials anywhere.
+
+## Installation
+
+Project Finisher requires Python 3.10 or newer.
+
+```bash
+python -m pip install -e .
+```
+
+For development:
+
+```bash
+python -m pip install -e '.[dev]'
+```
+
+## Quick Start
+
+```bash
+project-finisher scan .
+project-finisher scan . --json
+project-finisher scan . --category security
+project-finisher scan . --severity warning
+```
+
+Exit codes are CI-friendly: `0` means the displayed result has no findings, `1` means findings
+were displayed, and `2` means the scan could not run.
+
+## Example Output
+
+```text
+Project Finisher
+
+Project: Python
+
+Tests
+! [TST001] No tests detected
+  Fix: Add focused tests under `tests/` and run them in CI.
+
+Score
+Environment      20/20
+Dependencies     20/20
+Structure        20/20
+Tests            12/15
+Git              15/15
+Security         10/10
+Total            97/100
+```
+
+## Checks
+
+- Environment: Python project and local virtual-environment signals
+- Dependencies: supported manifests and statically observed undeclared imports
+- Structure: README, installation guidance, license, and `.gitignore`
+- Tests: common test directory and filename conventions
+- Git: repository presence and sensitive/generated ignore patterns
+- Security: likely credential assignments and private-key headers, with values always redacted
+
+Static evidence can be ambiguous. Dependency and environment signals are warnings or information
+when the scanner cannot safely prove an error.
+
+## JSON Output
+
+`--json` emits a versioned document containing project metadata, category scores, a summary, and
+stable finding objects. It is intended for future editors, CI integrations, and dashboards.
+
+## Architecture
+
+Analyzers are independent and return a shared immutable `Finding` model. The scanner aggregates
+and scores findings; terminal and JSON reporters only render the result. See
+[`docs/architecture.md`](docs/architecture.md) for scoring and extension guidance.
+
+## Roadmap
+
+- Safe, previewable automatic fixes
+- Richer Python packaging and dependency reconciliation
+- JavaScript/TypeScript, Rust, Go, and Java analyzers
+- GitHub Actions and pre-commit integrations
+- Optional local or user-configured AI explanations and patch proposals
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). New checks should have stable finding codes, actionable
+recommendations, and tests. Please never commit real secrets in fixtures.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
