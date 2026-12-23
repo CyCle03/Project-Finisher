@@ -29,5 +29,6 @@ code will not be reused for a different meaning.
 | SEC001 | warning | Generic credential assignment suspected | Move real values to protected environment configuration. |
 | SEC002 | critical | Private-key material detected | Remove it, revoke/rotate it, and audit history. |
 | SEC003 | critical | Known credential token shape detected | Revoke/rotate it immediately and audit history. |
+| SEC004 | warning | Embedded credential in URL detected | Remove credentials from the URL and inject them from environment variables. |
 
 Project Finisher never includes the suspected credential value in a finding.

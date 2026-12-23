@@ -29,5 +29,6 @@ severity는 조정될 수 있지만, 이미 사용한 코드를 다른 의미로
 | SEC001 | warning | 일반적인 credential 할당 의심 | 실제 값은 보호된 환경 설정으로 이동합니다. |
 | SEC002 | critical | private key 내용 발견 | 즉시 제거·폐기·교체하고 Git 이력을 점검합니다. |
 | SEC003 | critical | 알려진 credential token 형태 발견 | 즉시 폐기·교체하고 Git 이력을 점검합니다. |
+| SEC004 | warning | URL에 포함된 credential 발견 | URL에서 credential을 제거하고 환경 변수로 주입합니다. |
 
 Project Finisher는 의심되는 credential 값을 Finding에 포함하지 않습니다.
