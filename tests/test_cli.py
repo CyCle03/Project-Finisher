@@ -135,3 +135,35 @@ def test_fail_on_evaluates_filtered_findings_only(
     assert crit_data["findings"] == []
 
     assert main(["scan", str(tmp_path), "--category", "structure", "--fail-on", "error"]) == 1
+
+
+def test_terminal_output_includes_displayed_severity_counts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "app.py").write_text("import requests\n")
+    main(["scan", str(tmp_path)])
+    output = capsys.readouterr().out
+    assert "Severity: 0 critical, 1 error, " in output
+    severity_line = next(line for line in output.splitlines() if line.startswith("Severity: "))
+    assert " 0 warning," not in severity_line
+    assert severity_line.endswith("warning, 0 info")
+
+
+def test_terminal_severity_counts_reflect_category_filter(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "app.py").write_text("import requests\n")
+    main(["scan", str(tmp_path), "--category", "security"])
+    output = capsys.readouterr().out
+    assert "Severity: 0 critical, 0 error, 0 warning, 0 info" in output
+
+
+def test_terminal_severity_counts_reflect_severity_filter(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "app.py").write_text("import requests\n")
+    main(["scan", str(tmp_path), "--severity", "error"])
+    output = capsys.readouterr().out
+    severity_line = next(line for line in output.splitlines() if line.startswith("Severity: "))
+    assert severity_line == "Severity: 0 critical, 1 error, 0 warning, 0 info"
+

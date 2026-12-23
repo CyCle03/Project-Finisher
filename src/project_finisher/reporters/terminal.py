@@ -32,6 +32,10 @@ def render(
     lines.extend(["", "Score"])
     for category, maximum in CATEGORY_WEIGHTS.items():
         lines.append(f"{category.title():16} {result.scores[category]:>2}/{maximum}")
+    severity_counts = ", ".join(
+        f"{sum(item.severity == severity for item in displayed)} {severity.name.lower()}"
+        for severity in (Severity.CRITICAL, Severity.ERROR, Severity.WARNING, Severity.INFO)
+    )
     lines.extend(
         [
             f"{'Total':16} {result.score:>2}/100",
@@ -39,6 +43,7 @@ def render(
             f"{len(result.findings)} total issues detected",
             f"{len(displayed)} issues displayed",
             f"{sum(item.fixable for item in displayed)} displayed fixes available",
+            f"Severity: {severity_counts}",
         ]
     )
     return "\n".join(lines)
