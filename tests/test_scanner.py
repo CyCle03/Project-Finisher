@@ -325,3 +325,19 @@ def test_real_hardcoded_assignment_still_triggers_sec001(tmp_path: Path) -> None
     assert len(sec001) == 1
     assert sec001[0].severity is Severity.WARNING
     assert sec001[0].confidence == "low"
+
+
+def test_non_code_test_files_still_trigger_tst001(tmp_path: Path) -> None:
+    write(tmp_path, "src/app.py", "def run() -> int:\n    return 1\n")
+    write(tmp_path, "test_notes.md", "# Test notes\n")
+    write(tmp_path, "test_data.json", '{"ok": true}\n')
+    tst001 = [f for f in scan(tmp_path).findings if f.code == "TST001"]
+    assert len(tst001) == 1
+    assert tst001[0].severity is Severity.WARNING
+
+
+def test_real_test_code_files_do_not_trigger_tst001(tmp_path: Path) -> None:
+    write(tmp_path, "src/app.py", "def run() -> int:\n    return 1\n")
+    write(tmp_path, "tests/test_app.py", "def test_run() -> None:\n    assert True\n")
+    tst001 = [f for f in scan(tmp_path).findings if f.code == "TST001"]
+    assert tst001 == []
