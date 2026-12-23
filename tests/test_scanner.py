@@ -287,3 +287,41 @@ def test_js_undeclared_external_package_still_reports_dep008(tmp_path: Path) -> 
     dep008 = [f for f in scan(tmp_path).findings if f.code == "DEP008"]
     assert len(dep008) == 1
     assert "lodash" in dep008[0].message
+
+
+def test_env_templates_and_placeholder_values_do_not_trigger_sec001(tmp_path: Path) -> None:
+    write(tmp_path, ".env.example", 'api_key = "real_secret_value_123"\n')
+    write(
+        tmp_path,
+        "src/config.py",
+        "\n".join(
+            [
+                'api_key = "your-api-key-here"',
+                'password = "changeme123"',
+                'secret = "xxxxxxxx"',
+            ]
+        )
+        + "\n",
+    )
+    sec001 = [f for f in scan(tmp_path).findings if f.code == "SEC001"]
+    assert sec001 == []
+
+
+def test_embedded_credential_url_triggers_sec004(tmp_path: Path) -> None:
+    write(
+        tmp_path,
+        "src/db.py",
+        'DATABASE_URL = "postgres://admin:s3cr3tPass!@db.example.com/app"\n',
+    )
+    sec004 = [f for f in scan(tmp_path).findings if f.code == "SEC004"]
+    assert len(sec004) == 1
+    assert sec004[0].severity is Severity.WARNING
+    assert sec004[0].confidence == "high"
+
+
+def test_real_hardcoded_assignment_still_triggers_sec001(tmp_path: Path) -> None:
+    write(tmp_path, "src/config.py", 'api_key = "real_secret_value_123"\n')
+    sec001 = [f for f in scan(tmp_path).findings if f.code == "SEC001"]
+    assert len(sec001) == 1
+    assert sec001[0].severity is Severity.WARNING
+    assert sec001[0].confidence == "low"
