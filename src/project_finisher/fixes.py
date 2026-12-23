@@ -30,17 +30,35 @@ class FileChange:
         )
 
 
+_FINISHER_HEADERS = frozenset({"# Project Finisher", "# Added by Project Finisher"})
+
+
+def _read_gitignore(path: Path) -> str:
+    if not path.exists():
+        return ""
+    with path.open("r", encoding="utf-8", errors="replace", newline="") as handle:
+        return handle.read()
+
+
 def plan_safe_fixes(root: Path) -> tuple[FileChange, ...]:
     ignore = root / ".gitignore"
-    before = ignore.read_text(errors="ignore") if ignore.exists() else ""
+    before = _read_gitignore(ignore)
     rules = _active_lines(ignore)
     context = ProjectContext.build(root)
     missing = [pattern for pattern in required_patterns(context) if not _covered(pattern, rules)]
     if not missing:
         return ()
-    separator = "" if not before or before.endswith("\n") else "\n"
-    heading = "# Added by Project Finisher\n" if not before else "\n# Project Finisher\n"
-    after = before + separator + heading + "".join(f"{pattern}\n" for pattern in missing)
+    newline = "\r\n" if "\r\n" in before else "\n"
+    separator = "" if not before or before.endswith(("\r\n", "\n")) else newline
+    has_header = any(line.strip() in _FINISHER_HEADERS for line in before.splitlines())
+    if has_header:
+        heading = ""
+    elif not before:
+        heading = f"# Added by Project Finisher{newline}"
+    else:
+        heading = f"{newline}# Project Finisher{newline}"
+    added = "".join(f"{pattern}{newline}" for pattern in missing)
+    after = f"{before}{separator}{heading}{added}"
     return (FileChange(ignore, before, after),)
 
 
@@ -48,10 +66,10 @@ def apply_changes(changes: tuple[FileChange, ...]) -> None:
     for change in changes:
         change.path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary_name = tempfile.mkstemp(
-            prefix=f".{change.path.name}.", dir=change.path.parent, text=True
+            prefix=f".{change.path.name}.", dir=change.path.parent
         )
         try:
-            with os.fdopen(descriptor, "w") as temporary:
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as temporary:
                 temporary.write(change.after)
             os.replace(temporary_name, change.path)
         except BaseException:
