@@ -87,6 +87,12 @@ class ScanResult:
         minimum_severity: str | None = None,
     ) -> dict[str, object]:
         displayed = self.findings if displayed_findings is None else displayed_findings
+        counts: dict[str, int] = {
+            severity.name.lower(): 0 for severity in reversed(Severity)
+        }
+        for item in displayed:
+            key = item.severity.name.lower()
+            counts[key] = counts.get(key, 0) + 1
         return {
             "schema_version": "1.0",
             "tool_version": "0.2.0",
@@ -95,6 +101,7 @@ class ScanResult:
                 "score": self.score,
                 "finding_count": len(self.findings),
                 "displayed_finding_count": len(displayed),
+                "severity_counts": counts,
             },
             "filter": {
                 "category": category,

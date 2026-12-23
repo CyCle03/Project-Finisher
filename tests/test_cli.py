@@ -41,6 +41,33 @@ def test_fix_is_dry_run_by_default_and_apply_is_explicit(
     assert "No safe fixes" in capsys.readouterr().out
 
 
+def test_json_summary_includes_lowercase_severity_counts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "app.py").write_text("import requests\n")
+    main(["scan", str(tmp_path), "--json"])
+    data = json.loads(capsys.readouterr().out)
+    counts = data["summary"]["severity_counts"]
+    assert counts["critical"] == 0
+    assert counts["error"] == 1
+    assert counts["warning"] >= 1
+    assert counts["info"] == 0
+
+
+def test_json_severity_counts_reflect_displayed_findings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "app.py").write_text("import requests\n")
+    main(["scan", str(tmp_path), "--json", "--category", "security"])
+    data = json.loads(capsys.readouterr().out)
+    assert data["summary"]["severity_counts"] == {
+        "critical": 0,
+        "error": 0,
+        "warning": 0,
+        "info": 0,
+    }
+
+
 def _write(root: Path, name: str, content: str = "") -> None:
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
