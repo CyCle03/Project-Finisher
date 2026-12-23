@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,7 +43,7 @@ class ProjectContext:
         return frozenset(languages)
 
     @classmethod
-    def build(cls, root: Path) -> ProjectContext:
+    def build(cls, root: Path, exclude: tuple[str, ...] = ()) -> ProjectContext:
         files: list[Path] = []
         directories: set[Path] = set()
         errors: list[str] = []
@@ -57,14 +58,18 @@ class ProjectContext:
             safe_directories: list[str] = []
             for name in directory_names:
                 candidate = current_path / name
-                if name in SKIP_DIRECTORIES or candidate.is_symlink():
+                if (
+                    name in SKIP_DIRECTORIES
+                    or candidate.is_symlink()
+                    or _is_excluded(candidate, root, exclude)
+                ):
                     continue
                 safe_directories.append(name)
                 directories.add(candidate)
             directory_names[:] = safe_directories
             for name in file_names:
                 candidate = current_path / name
-                if candidate.is_symlink():
+                if candidate.is_symlink() or _is_excluded(candidate, root, exclude):
                     continue
                 files.append(candidate)
         return cls(root, tuple(sorted(files)), frozenset(directories), tuple(errors))
@@ -81,3 +86,14 @@ class ProjectContext:
 
     def with_suffix(self, suffix: str) -> tuple[Path, ...]:
         return tuple(path for path in self.files if path.suffix == suffix)
+
+
+def _is_excluded(path: Path, root: Path, exclude: tuple[str, ...]) -> bool:
+    if not exclude:
+        return False
+    relative = path.relative_to(root).as_posix()
+    name = path.name
+    return any(
+        fnmatch.fnmatch(relative, pattern) or fnmatch.fnmatch(name, pattern)
+        for pattern in exclude
+    )

@@ -208,3 +208,48 @@ def test_git_file_and_tracked_sensitive_file(tmp_path: Path) -> None:
     write(worktree, ".git", "gitdir: ../repository/.git/worktrees/example\n")
     # A .git file is a valid repository marker used by worktrees and submodules.
     assert not any(f.code == "GIT001" for f in scan(worktree).findings)
+
+
+def test_scan_exclude_skips_matching_paths_and_files(tmp_path: Path) -> None:
+    healthy_project(tmp_path)
+    write(tmp_path, "one.py", "import requests\n")
+    write(tmp_path, "generated/two.py", 'import flask\nAPI_KEY = "super-secret-value-123"\n')
+    write(tmp_path, "src/sample/auto.gen.py", 'import boto3\nTOKEN = "another-secret-value-456"\n')
+    write(
+        tmp_path,
+        ".project-finisher.toml",
+        '[scan]\nexclude = ["generated/**", "*.gen.py"]\n',
+    )
+    findings = scan(tmp_path).findings
+    assert not any(f.code == "SEC001" for f in findings)
+    dep_findings = [f for f in findings if f.code == "DEP002"]
+    assert len(dep_findings) == 1
+    assert dep_findings[0].file == "one.py"
+
+
+@pytest.mark.parametrize("exclude_value", ['"invalid"', "[123]"])
+def test_invalid_scan_exclude_reports_str006(tmp_path: Path, exclude_value: str) -> None:
+    healthy_project(tmp_path)
+    write(tmp_path, ".project-finisher.toml", f"[scan]\nexclude = {exclude_value}\n")
+    findings = [f for f in scan(tmp_path).findings if f.code == "STR006"]
+    assert len(findings) == 1
+    assert findings[0].severity is Severity.ERROR
+    assert findings[0].file == ".project-finisher.toml"
+
+
+def test_walk_permission_error_reports_str005(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    healthy_project(tmp_path)
+    real_walk = os.walk
+
+    def fake_walk(top, *, topdown=True, followlinks=False, onerror=None):  # type: ignore[no-untyped-def]
+        if onerror is not None:
+            onerror(PermissionError(13, "Permission denied", str(tmp_path / "restricted")))
+        yield from real_walk(top, topdown=topdown, followlinks=followlinks, onerror=onerror)
+
+    monkeypatch.setattr("project_finisher.context.os.walk", fake_walk)
+    findings = [f for f in scan(tmp_path).findings if f.code == "STR005"]
+    assert len(findings) == 1
+    assert findings[0].severity is Severity.WARNING
+    assert "restricted" in findings[0].recommendation

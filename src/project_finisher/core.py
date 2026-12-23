@@ -105,19 +105,33 @@ class ScanResult:
         }
 
 
-def _suppressions(root: Path) -> tuple[set[str], tuple[str, ...], Finding | None]:
+def _load_config(
+    root: Path,
+) -> tuple[set[str], tuple[str, ...], tuple[str, ...], Finding | None]:
     config = root / ".project-finisher.toml"
     if not config.exists():
-        return set(), (), None
+        return set(), (), (), None
     try:
         data = tomllib.loads(config.read_text())
-        section = data.get("suppress", {})
-        codes = {str(value) for value in section.get("codes", [])}
-        paths = tuple(str(value) for value in section.get("paths", []))
-        return codes, paths, None
+        suppress = data.get("suppress", {})
+        if not isinstance(suppress, dict):
+            raise TypeError("[suppress] must be a table")
+        codes = {str(value) for value in suppress.get("codes", [])}
+        paths = tuple(str(value) for value in suppress.get("paths", []))
+        scan_section = data.get("scan", {})
+        if not isinstance(scan_section, dict):
+            raise TypeError("[scan] must be a table")
+        raw_exclude = scan_section.get("exclude", [])
+        if not isinstance(raw_exclude, list) or not all(
+            isinstance(item, str) for item in raw_exclude
+        ):
+            raise TypeError("[scan] exclude must be a list of strings")
+        exclude = tuple(raw_exclude)
+        return codes, paths, exclude, None
     except (OSError, tomllib.TOMLDecodeError, TypeError) as exc:
         return (
             set(),
+            (),
             (),
             Finding(
                 "structure",
@@ -147,7 +161,8 @@ def scan(root: Path) -> ScanResult:
     resolved = root.expanduser().resolve()
     if not resolved.is_dir():
         raise ValueError(f"Not a directory: {root}")
-    context = ProjectContext.build(resolved)
+    suppressed_codes, suppressed_paths, exclude_patterns, config_error = _load_config(resolved)
+    context = ProjectContext.build(resolved, exclude=exclude_patterns)
     findings: list[Finding] = []
     for analyzer in ANALYZERS:
         supported = getattr(analyzer, "supported_languages", None)
@@ -163,7 +178,6 @@ def scan(root: Path) -> ScanResult:
                 recommendation=f"Check permissions and scan again: {error}",
             )
         )
-    suppressed_codes, suppressed_paths, config_error = _suppressions(resolved)
     if config_error:
         findings.append(config_error)
     findings = [
