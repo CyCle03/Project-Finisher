@@ -21,6 +21,9 @@ def _parser() -> argparse.ArgumentParser:
     scan_parser = subparsers.add_parser("scan", help="scan a project directory")
     scan_parser.add_argument("path", nargs="?", default=".")
     scan_parser.add_argument("--json", action="store_true", dest="as_json")
+    scan_parser.add_argument(
+        "--compact", action="store_true", help="omit empty categories from terminal output"
+    )
     scan_parser.add_argument("--category", choices=tuple(CATEGORY_WEIGHTS))
     scan_parser.add_argument(
         "--severity",
@@ -97,7 +100,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             minimum_severity=args.severity,
         )
         if args.as_json
-        else terminal.render(result, findings, (args.category,) if args.category else None)
+        else terminal.render(
+            result,
+            findings,
+            (args.category,) if args.category else None,
+            compact=args.compact,
+        )
     )
     return _exit_code(findings, args.fail_on)
 

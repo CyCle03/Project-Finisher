@@ -199,3 +199,37 @@ def test_terminal_render_compact_false_retains_empty_categories(tmp_path: Path) 
     assert "\nSecurity\n" in sections
     assert "✓ No displayed issues" in default_output
 
+
+def test_scan_cli_compact_omits_empty_categories(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _healthy_project(tmp_path)
+    _write(tmp_path, "src/sample/client.py", "import requests\n")
+
+    code = main(["scan", str(tmp_path), "--compact"])
+    output = capsys.readouterr().out
+    sections, score_sep, summary = output.partition("\n\nScore\n")
+
+    assert code == 1
+    assert score_sep == "\n\nScore\n"
+    assert "\nSecurity\n" not in sections
+    assert "✓ No displayed issues" not in output
+    assert "\nDependencies\n" in sections
+    assert "DEP002" in sections
+    assert "Severity:" in summary
+
+
+def test_scan_cli_json_with_compact_outputs_valid_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _healthy_project(tmp_path)
+    _write(tmp_path, "src/sample/client.py", "import requests\n")
+
+    code = main(["scan", str(tmp_path), "--json", "--compact"])
+    data = json.loads(capsys.readouterr().out)
+
+    assert code == 1
+    assert data["schema_version"] == "1.0"
+    assert isinstance(data["findings"], list)
+
+
