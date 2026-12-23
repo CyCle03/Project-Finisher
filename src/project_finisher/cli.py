@@ -35,6 +35,13 @@ def _parser() -> argparse.ArgumentParser:
         choices=("info", "warning", "error", "critical", "none"),
         help="minimum severity that causes a non-zero exit code",
     )
+    scan_parser.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        metavar="PATTERN",
+        help="glob pattern of paths or filenames to exclude",
+    )
     fix_parser = subparsers.add_parser("fix", help="preview or apply safe fixes")
     fix_parser.add_argument("path", nargs="?", default=".")
     fix_parser.add_argument(
@@ -87,7 +94,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"project-finisher: {exc}", file=sys.stderr)
             return 2
     try:
-        result = scan(Path(args.path))
+        result = scan(Path(args.path), exclude=args.exclude)
         findings = _filtered(result, args.category, args.severity)
     except (OSError, ValueError) as exc:
         print(f"project-finisher: {exc}", file=sys.stderr)

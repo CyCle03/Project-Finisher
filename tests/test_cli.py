@@ -233,3 +233,28 @@ def test_scan_cli_json_with_compact_outputs_valid_json(
     assert isinstance(data["findings"], list)
 
 
+def test_scan_cli_exclude_skips_matching_files(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _healthy_project(tmp_path)
+    _write(tmp_path, "src/sample/client.py", "import requests\n")
+    _write(tmp_path, "vendor/third_party.py", 'import boto3\nAPI_KEY = "super-secret-value-123"\n')
+
+    code = main(["scan", str(tmp_path), "--exclude", "vendor/**"])
+    output = capsys.readouterr().out
+    assert code == 1
+    assert "vendor/third_party.py" not in output
+    assert "SEC001" not in output
+    assert "src/sample/client.py" in output
+
+    _write(tmp_path, "extra/temp.gen.py", "import flask\n")
+    code = main(
+        ["scan", str(tmp_path), "--exclude", "vendor/**", "--exclude", "*.gen.py", "--json"]
+    )
+    data = json.loads(capsys.readouterr().out)
+
+    assert code == 1
+    assert [item["file"] for item in data["findings"]] == ["src/sample/client.py"]
+    assert not any(item["code"] == "SEC001" for item in data["findings"])
+
+

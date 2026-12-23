@@ -227,6 +227,23 @@ def test_scan_exclude_skips_matching_paths_and_files(tmp_path: Path) -> None:
     assert dep_findings[0].file == "one.py"
 
 
+def test_scan_exclude_argument_merges_with_config_excludes(tmp_path: Path) -> None:
+    healthy_project(tmp_path)
+    write(tmp_path, "one.py", "import requests\n")
+    write(tmp_path, "generated/two.py", 'import flask\nAPI_KEY = "super-secret-value-123"\n')
+    write(tmp_path, "ignored/three.py", 'import boto3\nTOKEN = "another-secret-value-456"\n')
+    write(
+        tmp_path,
+        ".project-finisher.toml",
+        '[scan]\nexclude = ["generated/**"]\n',
+    )
+    findings = scan(tmp_path, exclude=("ignored/**",)).findings
+    assert not any(f.code == "SEC001" for f in findings)
+    dep_findings = [f for f in findings if f.code == "DEP002"]
+    assert len(dep_findings) == 1
+    assert dep_findings[0].file == "one.py"
+
+
 @pytest.mark.parametrize("exclude_value", ['"invalid"', "[123]"])
 def test_invalid_scan_exclude_reports_str006(tmp_path: Path, exclude_value: str) -> None:
     healthy_project(tmp_path)

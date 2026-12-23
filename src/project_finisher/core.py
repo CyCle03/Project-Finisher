@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fnmatch
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from enum import IntEnum
 from pathlib import Path
@@ -162,14 +163,14 @@ def _score(findings: list[Finding]) -> dict[str, int]:
     return scores
 
 
-def scan(root: Path) -> ScanResult:
+def scan(root: Path, exclude: Sequence[str] = ()) -> ScanResult:
     from project_finisher.analyzers import ANALYZERS
 
     resolved = root.expanduser().resolve()
     if not resolved.is_dir():
         raise ValueError(f"Not a directory: {root}")
     suppressed_codes, suppressed_paths, exclude_patterns, config_error = _load_config(resolved)
-    context = ProjectContext.build(resolved, exclude=exclude_patterns)
+    context = ProjectContext.build(resolved, exclude=exclude_patterns + tuple(exclude))
     findings: list[Finding] = []
     for analyzer in ANALYZERS:
         supported = getattr(analyzer, "supported_languages", None)
