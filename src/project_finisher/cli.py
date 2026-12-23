@@ -27,6 +27,11 @@ def _parser() -> argparse.ArgumentParser:
         choices=("info", "warning", "error", "critical"),
         help="minimum severity",
     )
+    scan_parser.add_argument(
+        "--fail-on",
+        choices=("info", "warning", "error", "critical", "none"),
+        help="minimum severity that causes a non-zero exit code",
+    )
     fix_parser = subparsers.add_parser("fix", help="preview or apply safe fixes")
     fix_parser.add_argument("path", nargs="?", default=".")
     fix_parser.add_argument(
@@ -45,6 +50,15 @@ def _filtered(
         if item.severity >= threshold and (category is None or item.category == category)
     )
     return findings
+
+
+def _exit_code(findings: tuple[Finding, ...], fail_on: str | None) -> int:
+    if fail_on == "none":
+        return 0
+    if fail_on is None:
+        return 1 if findings else 0
+    threshold = Severity.parse(fail_on)
+    return 1 if any(item.severity >= threshold for item in findings) else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -85,7 +99,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.as_json
         else terminal.render(result, findings, (args.category,) if args.category else None)
     )
-    return 1 if findings else 0
+    return _exit_code(findings, args.fail_on)
 
 
 if __name__ == "__main__":
