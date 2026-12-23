@@ -4,6 +4,8 @@ from pathlib import Path
 import pytest
 
 from project_finisher.cli import main
+from project_finisher.core import scan
+from project_finisher.reporters.terminal import render
 
 
 def test_json_output_is_machine_readable(
@@ -166,4 +168,34 @@ def test_terminal_severity_counts_reflect_severity_filter(
     output = capsys.readouterr().out
     severity_line = next(line for line in output.splitlines() if line.startswith("Severity: "))
     assert severity_line == "Severity: 0 critical, 1 error, 0 warning, 0 info"
+
+
+def test_terminal_render_compact_omits_empty_categories(tmp_path: Path) -> None:
+    _healthy_project(tmp_path)
+    _write(tmp_path, "src/sample/client.py", "import requests\n")
+    result = scan(tmp_path)
+
+    output = render(result, compact=True)
+    sections, score_sep, summary = output.partition("\n\nScore\n")
+
+    assert score_sep == "\n\nScore\n"
+    assert "\nSecurity\n" not in sections
+    assert "✓ No displayed issues" not in output
+    assert "\nDependencies\n" in sections
+    assert "DEP002" in sections
+    assert "Severity:" in summary
+
+
+def test_terminal_render_compact_false_retains_empty_categories(tmp_path: Path) -> None:
+    _healthy_project(tmp_path)
+    _write(tmp_path, "src/sample/client.py", "import requests\n")
+    result = scan(tmp_path)
+
+    default_output = render(result)
+    explicit_output = render(result, compact=False)
+
+    assert explicit_output == default_output
+    sections = default_output.partition("\n\nScore\n")[0]
+    assert "\nSecurity\n" in sections
+    assert "✓ No displayed issues" in default_output
 

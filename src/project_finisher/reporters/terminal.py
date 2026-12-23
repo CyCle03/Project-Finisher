@@ -9,12 +9,15 @@ def render(
     result: ScanResult,
     findings: tuple[Finding, ...] | None = None,
     categories: tuple[str, ...] | None = None,
+    compact: bool = False,
 ) -> str:
     displayed = result.findings if findings is None else findings
     lines = ["Project Finisher", "", f"Project: {result.project_type}", f"Path: {result.root}"]
     for category in categories or tuple(CATEGORY_WEIGHTS):
-        lines.extend(["", category.title()])
         matches = [item for item in displayed if item.category == category]
+        if compact and not matches:
+            continue
+        lines.extend(["", category.title()])
         if not matches:
             lines.append("✓ No displayed issues")
         for finding in matches:
