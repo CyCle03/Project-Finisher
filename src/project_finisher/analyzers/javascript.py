@@ -14,19 +14,37 @@ JS_SUFFIXES = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}
 LOCK_NAMES = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"}
 NODE_BUILTINS = {
     "assert",
+    "async_hooks",
     "buffer",
     "child_process",
+    "cluster",
     "crypto",
+    "dgram",
+    "diagnostics_channel",
+    "dns",
     "events",
     "fs",
     "http",
+    "http2",
     "https",
+    "inspector",
+    "module",
+    "net",
     "os",
     "path",
+    "perf_hooks",
+    "querystring",
+    "readline",
     "stream",
+    "string_decoder",
+    "timers",
+    "tls",
+    "tty",
     "url",
     "util",
+    "v8",
     "vm",
+    "worker_threads",
     "zlib",
 }
 
@@ -107,7 +125,7 @@ class JavaScriptDependencyAnalyzer:
             declared = _nearest_manifest(path, manifests)
             for number, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
                 for specifier in IMPORT.findall(line):
-                    if specifier.startswith((".", "/", "node:", "@/", "~/")):
+                    if specifier.startswith((".", "/", "node:", "@/", "~/", "#")):
                         continue
                     package = _package_name(specifier)
                     if package not in declared and package not in NODE_BUILTINS:

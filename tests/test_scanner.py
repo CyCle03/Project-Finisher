@@ -253,3 +253,37 @@ def test_walk_permission_error_reports_str005(
     assert len(findings) == 1
     assert findings[0].severity is Severity.WARNING
     assert "restricted" in findings[0].recommendation
+
+
+def test_js_subpath_imports_and_node_builtins_do_not_trigger_dep008(tmp_path: Path) -> None:
+    write(tmp_path, "package.json", '{"dependencies":{"express":"^5"}}')
+    write(tmp_path, "package-lock.json", "{}")
+    write(
+        tmp_path,
+        "src/index.ts",
+        "\n".join(
+            [
+                'import express from "express";',
+                'import helper from "#internal/helper";',
+                'import { performance } from "perf_hooks";',
+                'import { Worker } from "worker_threads";',
+                'import { setTimeout } from "timers/promises";',
+            ]
+        )
+        + "\n",
+    )
+    dep008 = [f for f in scan(tmp_path).findings if f.code == "DEP008"]
+    assert dep008 == []
+
+
+def test_js_undeclared_external_package_still_reports_dep008(tmp_path: Path) -> None:
+    write(tmp_path, "package.json", '{"dependencies":{"express":"^5"}}')
+    write(tmp_path, "package-lock.json", "{}")
+    write(
+        tmp_path,
+        "src/index.ts",
+        'import express from "express";\nimport _ from "lodash";\n',
+    )
+    dep008 = [f for f in scan(tmp_path).findings if f.code == "DEP008"]
+    assert len(dep008) == 1
+    assert "lodash" in dep008[0].message
