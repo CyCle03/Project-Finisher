@@ -10,5 +10,5 @@
 
 ## Verification Gate
 - Run all checks in one chained command:
-  `.venv\Scripts\python.exe -m pytest -q && .venv\Scripts\ruff.exe check . && .venv\Scripts\mypy.exe src`
-  (Linux/macOS: `.venv/bin/pytest -q && .venv/bin/ruff check . && .venv/bin/mypy src`)
+  - PowerShell: `.venv\Scripts\python.exe -m pytest -q; if ($?) { .venv\Scripts\ruff.exe check . }; if ($?) { .venv\Scripts\mypy.exe src }`
+  - Bash (Linux/macOS): `.venv/bin/pytest -q && .venv/bin/ruff check . && .venv/bin/mypy src`
